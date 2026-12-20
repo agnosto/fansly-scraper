@@ -12,6 +12,7 @@ import (
 
 type Flags struct {
 	Username       string
+	AccountID      string
 	DownloadType   string
 	Version        bool
 	Monitor        string
@@ -39,8 +40,10 @@ func ParseFlags() (Flags, string) {
 	flag.Usage = customUsage
 
 	// Main operational flags
-	flag.StringVar(&flags.Username, "u", "", "Model username to download")
-	flag.StringVar(&flags.Username, "username", "", "Model username to download")
+	flag.StringVar(&flags.Username, "u", "", "Model username or account ID to download")
+	flag.StringVar(&flags.Username, "username", "", "Model username or account ID to download")
+
+	flag.StringVar(&flags.AccountID, "id", "", "Model account ID to download (for deleted/deactivated accounts)")
 
 	flag.StringVar(&flags.DownloadType, "d", "", "Download type: all, timeline, messages, or stories")
 	flag.StringVar(&flags.DownloadType, "download", "", "Download type: all, timeline, messages, or stories")
@@ -97,7 +100,9 @@ func customUsage() {
 
 	// Scraping Options
 	fmt.Fprintf(os.Stderr, "Scraping Options:\n")
-	fmt.Fprintf(os.Stderr, "  -u, --username <user>     Model username to download.\n")
+	fmt.Fprintf(os.Stderr, "  -u, --username <user>     Model username or account ID to download.\n")
+	fmt.Fprintf(os.Stderr, "                            Numeric IDs are detected automatically.\n")
+	fmt.Fprintf(os.Stderr, "      --id <id>             Model account ID (for deleted/deactivated accounts).\n")
 	fmt.Fprintf(os.Stderr, "  -d, --download <type>     Content type: 'all', 'timeline', 'messages', 'stories'.\n")
 	fmt.Fprintf(os.Stderr, "                            (Defaults to 'all', or 'timeline' if --wall is set)\n")
 	fmt.Fprintf(os.Stderr, "                            ('all' includes profile pics if enabled in config)\n")
@@ -134,6 +139,11 @@ func customUsage() {
 
 	fmt.Fprintf(os.Stderr, "  # Download only messages:\n")
 	fmt.Fprintf(os.Stderr, "  %s -u username -d messages\n\n", appName)
+
+	fmt.Fprintf(os.Stderr, "  # Download messages for a deleted/deactivated account by ID:\n")
+	fmt.Fprintf(os.Stderr, "  %s --id 793928278367805440 -d messages\n\n", appName)
+	fmt.Fprintf(os.Stderr, "  # (or just pass the ID as the username - it's auto-detected):\n")
+	fmt.Fprintf(os.Stderr, "  %s -u 793928278367805440 -d messages\n\n", appName)
 
 	fmt.Fprintf(os.Stderr, "  # Download a specific Wall (timeline only):\n")
 	fmt.Fprintf(os.Stderr, "  %s -u username --wall 793928278367805440\n\n", appName)

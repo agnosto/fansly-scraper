@@ -67,7 +67,16 @@ func main() {
 		return
 	}
 
-	isCliMode := flags.Username != "" || flags.Monitor != "" || subcommand != "" || flags.PostID != ""
+	// If --id is provided, use it as the account identifier. It takes
+	// precedence over -u/--username when both are set.
+	if flags.AccountID != "" {
+		if flags.Username != "" && flags.Username != flags.AccountID {
+			fmt.Printf("Both --username and --id provided; using --id %s\n", flags.AccountID)
+		}
+		flags.Username = flags.AccountID
+	}
+
+	isCliMode := flags.Username != "" || flags.AccountID != "" || flags.Monitor != "" || subcommand != "" || flags.PostID != ""
 
 	if flags.Version {
 		fmt.Printf("Fansly Scraper version %s\n", version)
@@ -154,15 +163,15 @@ func main() {
 			os.Exit(1)
 		}
 
-		// Get Model ID
-		modelID, err := core.GetModelIDFromUsername(flags.Username)
+		// Resolve account (accepts username or account ID)
+		account, err := core.ResolveAccount(flags.Username, fanslyHeaders)
 		if err != nil {
-			logger.Logger.Printf("Error getting model ID: %v", err)
+			logger.Logger.Printf("Error resolving account: %v", err)
 			os.Exit(1)
 		}
 
 		// Run Dump
-		if err := downloader.DumpChatLogs(context.Background(), modelID, flags.Username); err != nil {
+		if err := downloader.DumpChatLogs(context.Background(), account.ID, account.Username); err != nil {
 			logger.Logger.Printf("Error dumping chat logs: %v", err)
 			os.Exit(1)
 		}
@@ -195,16 +204,26 @@ func main() {
 	)
 
 	if flags.Monitor != "" {
-		modelID, err := core.GetModelIDFromUsername(flags.Monitor)
+		cfg, err := config.LoadConfig(config.GetConfigPath())
 		if err != nil {
-			logger.Logger.Printf("Error getting model ID: %v", err)
+			logger.Logger.Printf("Failed to load config: %v", err)
 			os.Exit(1)
 		}
-		started := monitoringService.ToggleMonitoring(modelID, flags.Monitor)
+		fanslyHeaders, err := headers.NewFanslyHeaders(cfg)
+		if err != nil {
+			logger.Logger.Printf("Failed to create headers: %v", err)
+			os.Exit(1)
+		}
+		account, err := core.ResolveAccount(flags.Monitor, fanslyHeaders)
+		if err != nil {
+			logger.Logger.Printf("Error resolving account: %v", err)
+			os.Exit(1)
+		}
+		started := monitoringService.ToggleMonitoring(account.ID, account.Username)
 		if started {
-			fmt.Printf("Started monitoring for %s\n", flags.Monitor)
+			fmt.Printf("Started monitoring for %s\n", account.Username)
 		} else {
-			fmt.Printf("Stopped monitoring for %s\n", flags.Monitor)
+			fmt.Printf("Stopped monitoring for %s\n", account.Username)
 		}
 		return
 	}
@@ -259,12 +278,17 @@ func runCLIMode(username string, downloadType string, downloader *download.Downl
 		logger.Logger.Printf("Error logging in: %v", err)
 		os.Exit(1)
 	}
-	// Get model ID from username
-	modelID, err := core.GetModelIDFromUsername(username)
+
+	// Resolve account - accepts either a username or a Fansly account ID.
+	// Numeric IDs are used directly, allowing access to deleted/deactivated
+	// accounts that no longer resolve via username lookup.
+	account, err := core.ResolveAccount(username, fanslyHeaders)
 	if err != nil {
-		logger.Logger.Printf("Error getting model ID: %v", err)
+		logger.Logger.Printf("Error resolving account: %v", err)
 		os.Exit(1)
 	}
+	modelID := account.ID
+	modelName := account.Username
 
 	var modelObj auth.FollowedModel
 	if downloadType == "all" {
@@ -281,13 +305,13 @@ func runCLIMode(username string, downloadType string, downloader *download.Downl
 	switch downloadType {
 	case "all":
 		// Use wallID parameter
-		if err := downloader.DownloadTimeline(ctx, modelID, username, wallID); err != nil {
+		if err := downloader.DownloadTimeline(ctx, modelID, modelName, wallID); err != nil {
 			logger.Logger.Printf("Error downloading timeline: %v", err)
 		}
-		if err := downloader.DownloadMessages(ctx, modelID, username); err != nil {
+		if err := downloader.DownloadMessages(ctx, modelID, modelName); err != nil {
 			logger.Logger.Printf("Error downloading messages: %v", err)
 		}
-		if err := downloader.DownloadStories(ctx, modelID, username); err != nil {
+		if err := downloader.DownloadStories(ctx, modelID, modelName); err != nil {
 			logger.Logger.Printf("Error downloading stories: %v", err)
 		}
 		if modelObj.ID != "" {
@@ -297,15 +321,15 @@ func runCLIMode(username string, downloadType string, downloader *download.Downl
 		}
 	case "timeline":
 		// Use wallID parameter
-		if err := downloader.DownloadTimeline(ctx, modelID, username, wallID); err != nil {
+		if err := downloader.DownloadTimeline(ctx, modelID, modelName, wallID); err != nil {
 			logger.Logger.Printf("Error downloading timeline: %v", err)
 		}
 	case "messages":
-		if err := downloader.DownloadMessages(ctx, modelID, username); err != nil {
+		if err := downloader.DownloadMessages(ctx, modelID, modelName); err != nil {
 			logger.Logger.Printf("Error downloading messages: %v", err)
 		}
 	case "stories":
-		if err := downloader.DownloadStories(ctx, modelID, username); err != nil {
+		if err := downloader.DownloadStories(ctx, modelID, modelName); err != nil {
 			logger.Logger.Printf("Error downloading timeline: %v", err)
 		}
 	default:
